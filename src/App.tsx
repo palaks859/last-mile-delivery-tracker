@@ -2344,11 +2344,61 @@ function calcCharges(form: PlaceOrderForm): ChargeData {
 
 // ─── Login Screen ─────────────────────────────────────────────────────────────
 
-function LoginScreen({ onLogin }: { onLogin: (role: Role) => void }) {
+function LoginScreen({
+  onLogin,
+}: {
+  onLogin: (role: Role, email: string, password: string) => void;
+}) {
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [role, setRole] = useState<Role>("customer");
-  const [showRegister, setShowRegister] = useState(false);
+const [password, setPassword] = useState("");
+const [role, setRole] = useState<Role>("customer");
+const [showRegister, setShowRegister] = useState(false);
+
+
+
+const [registerName, setRegisterName] = useState("");
+const [registerEmail, setRegisterEmail] = useState("");
+const [registerPhone, setRegisterPhone] = useState("");
+const [registerPassword, setRegisterPassword] = useState("");
+
+const handleRegister = async () => {
+  if (!registerName || !registerEmail || !registerPassword) {
+    alert("Please fill in all required fields.");
+    return;
+  }
+
+  try {
+    const response = await fetch("http://localhost:8080/api/auth/register", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: registerName,
+        email: registerEmail,
+        password: registerPassword,
+        role: "customer",
+        phone: registerPhone,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      alert(data.message || "Registration failed");
+      return;
+    }
+
+    alert("Registration successful!");
+
+    // Automatically sign in after registration
+    onLogin("customer", registerEmail, registerPassword);
+
+  } catch (error) {
+    console.error(error);
+    alert("Cannot connect to backend. Make sure Spring Boot is running.");
+  }
+};
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[var(--background)] p-4">
@@ -2417,7 +2467,7 @@ function LoginScreen({ onLogin }: { onLogin: (role: Role) => void }) {
               </div>
 
               <button
-                onClick={() => onLogin(role)}
+                onClick={() => onLogin(role, email, password)}
                 className="w-full mt-5 py-2.5 bg-[var(--primary)] text-white text-[13px] font-semibold rounded-lg hover:opacity-90 transition-opacity shadow-sm shadow-[var(--primary)]/20"
               >
                 Sign In →
@@ -2436,24 +2486,61 @@ function LoginScreen({ onLogin }: { onLogin: (role: Role) => void }) {
             <>
               <h2 className="text-[15px] font-semibold text-[var(--foreground)] mb-5">Create customer account</h2>
               <div className="space-y-3">
-                {[
-                  { label: "Full name", placeholder: "Priya Mehta", type: "text" },
-                  { label: "Email address", placeholder: "priya@example.com", type: "email" },
-                  { label: "Phone number", placeholder: "+91 98XXX XXXXX", type: "tel" },
-                  { label: "Password", placeholder: "••••••••", type: "password" },
-                ].map(({ label, placeholder, type }) => (
-                  <div key={label}>
-                    <label className="block text-[12px] font-medium text-[var(--foreground)] mb-1">{label}</label>
-                    <input
-                      type={type}
-                      placeholder={placeholder}
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--muted)] text-[var(--foreground)] text-[13px] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]/40 focus:border-[var(--ring)] transition-all"
-                    />
-                  </div>
-                ))}
-              </div>
+  <div>
+    <label className="block text-[12px] font-medium text-[var(--foreground)] mb-1">
+      Full name
+    </label>
+    <input
+      type="text"
+      value={registerName}
+      onChange={(e) => setRegisterName(e.target.value)}
+      placeholder="Priya Mehta"
+      className="w-full px-3.5 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--muted)] text-[var(--foreground)] text-[13px] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]/40 focus:border-[var(--ring)] transition-all"
+    />
+  </div>
+
+  <div>
+    <label className="block text-[12px] font-medium text-[var(--foreground)] mb-1">
+      Email address
+    </label>
+    <input
+      type="email"
+      value={registerEmail}
+      onChange={(e) => setRegisterEmail(e.target.value)}
+      placeholder="priya@example.com"
+      className="w-full px-3.5 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--muted)] text-[var(--foreground)] text-[13px] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]/40 focus:border-[var(--ring)] transition-all"
+    />
+  </div>
+
+  <div>
+    <label className="block text-[12px] font-medium text-[var(--foreground)] mb-1">
+      Phone number
+    </label>
+    <input
+      type="tel"
+      value={registerPhone}
+      onChange={(e) => setRegisterPhone(e.target.value)}
+      placeholder="+91 98XXX XXXXX"
+      className="w-full px-3.5 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--muted)] text-[var(--foreground)] text-[13px] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]/40 focus:border-[var(--ring)] transition-all"
+    />
+  </div>
+
+  <div>
+    <label className="block text-[12px] font-medium text-[var(--foreground)] mb-1">
+      Password
+    </label>
+    <input
+      type="password"
+      value={registerPassword}
+      onChange={(e) => setRegisterPassword(e.target.value)}
+      placeholder="••••••••"
+      className="w-full px-3.5 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--muted)] text-[var(--foreground)] text-[13px] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]/40 focus:border-[var(--ring)] transition-all"
+    />
+  </div>
+</div>
+              
               <button
-                onClick={() => { setShowRegister(false); onLogin("customer"); }}
+                onClick={handleRegister}
                 className="w-full mt-5 py-2.5 bg-[var(--primary)] text-white text-[13px] font-semibold rounded-lg hover:opacity-90 transition-opacity"
               >
                 Register & Sign In
@@ -2491,12 +2578,20 @@ function CustomerSidebar({
   onLogout,
   dark,
   onToggleDark,
+  user,
 }: {
   active: CustScreen;
   onNavigate: (s: CustScreen) => void;
   onLogout: () => void;
   dark: boolean;
   onToggleDark: () => void;
+    user: {
+    id: number;
+    name: string;
+    email: string;
+    role: string;
+    phone?: string;
+  };
 }) {
   return (
     <aside className="w-56 shrink-0 flex flex-col border-r border-[var(--border)] bg-[var(--card)] h-full">
@@ -2539,7 +2634,7 @@ function CustomerSidebar({
       <div className="p-3 border-t border-[var(--border)] flex items-center justify-between">
         <div className="flex items-center gap-2 text-[12px] text-[var(--muted-foreground)]">
           <div className="w-6 h-6 rounded-full bg-[var(--primary)] flex items-center justify-center text-white text-[10px] font-semibold">P</div>
-          <span>Priya M.</span>
+          <span>{user.name}</span>
         </div>
         <button
           onClick={onToggleDark}
@@ -2557,9 +2652,17 @@ function CustomerSidebar({
 function CustDashboard({
   onNavigate,
   orders: myOrders,
+  user,
 }: {
   onNavigate: (s: CustScreen) => void;
   orders: CustomerOrder[];
+  user: {
+    id: number;
+    name: string;
+    email: string;
+    role: string;
+    phone?: string;
+  };
 }) {
   const active = myOrders.find((o) => o.status === "Out for Delivery" || o.status === "In Transit");
   const pending = myOrders.filter((o) => !["Delivered"].includes(o.status)).length;
@@ -2569,7 +2672,7 @@ function CustDashboard({
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-[var(--foreground)]">Welcome back, Priya 👋</h1>
+          <h1 className="text-xl font-semibold text-[var(--foreground)]">Welcome back, {user.name} 👋</h1>
           <p className="text-[13px] text-[var(--muted-foreground)] mt-0.5 font-mono">Sunday, 24 Aug 2026</p>
         </div>
         <button
@@ -3447,7 +3550,19 @@ function CustReschedule({
 
 // ─── Customer: Profile ────────────────────────────────────────────────────────
 
-function CustProfile({ onLogout }: { onLogout: () => void }) {
+function CustProfile({
+  onLogout,
+  user,
+}: {
+  onLogout: () => void;
+  user: {
+    id: number;
+    name: string;
+    email: string;
+    role: string;
+    phone?: string;
+  };
+}) {
   return (
     <div className="overflow-auto h-full p-5">
       <h1 className="text-xl font-semibold text-[var(--foreground)] mb-6">My Profile</h1>
@@ -3455,17 +3570,17 @@ function CustProfile({ onLogout }: { onLogout: () => void }) {
         <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex items-center gap-4">
           <div className="w-14 h-14 rounded-full bg-[var(--primary)] flex items-center justify-center text-white text-2xl font-bold">P</div>
           <div>
-            <div className="text-[15px] font-semibold text-[var(--foreground)]">Priya Mehta</div>
-            <div className="text-[13px] text-[var(--muted-foreground)]">priya@example.com</div>
-            <div className="text-[12px] font-mono text-[var(--muted-foreground)] mt-0.5">+91 98200 11111 · Customer since Aug 2025</div>
+            <div className="text-[15px] font-semibold text-[var(--foreground)]">{user.name}</div>
+            <div className="text-[13px] text-[var(--muted-foreground)]">{user.email}</div>
+            <div className="text-[12px] font-mono text-[var(--muted-foreground)] mt-0.5">{user.phone || "Not provided"} · Customer since Aug 2025</div>
           </div>
         </div>
         <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-3">
           <div className="text-[11px] font-mono font-semibold text-[var(--muted-foreground)] uppercase tracking-wide mb-2">Account Details</div>
           {[
-            { label: "Full Name", value: "Priya Mehta" },
-            { label: "Email", value: "priya@example.com" },
-            { label: "Phone", value: "+91 98200 11111" },
+            { label: "Full Name", value: user.name },
+            { label: "Email", value: user.email },
+            { label: "Phone", value: user.phone || "Not provided" },
             { label: "Default Address", value: "14B Koramangala 4th Block, Bangalore 560034" },
           ].map(({ label, value }) => (
             <div key={label} className="flex justify-between text-[13px]">
@@ -3484,7 +3599,23 @@ function CustProfile({ onLogout }: { onLogout: () => void }) {
 
 // ─── Customer App Shell ───────────────────────────────────────────────────────
 
-function CustomerApp({ onLogout, dark, onToggleDark }: { onLogout: () => void; dark: boolean; onToggleDark: () => void }) {
+function CustomerApp({
+  onLogout,
+  dark,
+  onToggleDark,
+  user,
+}: {
+  onLogout: () => void;
+  dark: boolean;
+  onToggleDark: () => void;
+  user: {
+    id: number;
+    name: string;
+    email: string;
+    role: string;
+    phone?: string;
+  };
+}) {
   const [screen, setScreen] = useState<CustScreen>("dashboard");
   const [orders, setOrders] = useState<CustomerOrder[]>(customerOrders);
   const [chargeData, setChargeData] = useState<ChargeData | null>(null);
@@ -3532,24 +3663,94 @@ function CustomerApp({ onLogout, dark, onToggleDark }: { onLogout: () => void; d
 
   const renderScreen = () => {
     switch (screen) {
-      case "dashboard": return <CustDashboard onNavigate={navigate} orders={orders} />;
-      case "place-order": return <CustPlaceOrder onNavigate={navigate} onPreview={setChargeData} />;
-      case "charge-preview": return <CustChargePreview data={chargeData} onNavigate={navigate} onConfirm={handleConfirmOrder} />;
-      case "order-confirmation": return <CustOrderConfirmation orderId={confirmedOrderId ?? "LM-9001"} total={confirmedTotal} chargeData={chargeData} onNavigate={navigate} />;
-      case "my-orders": return <CustMyOrders orders={orders} onNavigate={navigate} onSelectOrder={setSelectedOrderId} />;
-      case "track-order": return <CustTrackOrder orders={orders} selectedOrderId={selectedOrderId} onNavigate={navigate} onSelectOrder={setSelectedOrderId} />;
-      case "failed-delivery": return <CustFailedDelivery orders={orders} selectedOrderId={selectedOrderId} onNavigate={navigate} />;
-      case "reschedule": return <CustReschedule orders={orders} selectedOrderId={selectedOrderId} onNavigate={navigate} onReschedule={handleReschedule} />;
-      case "profile": return <CustProfile onLogout={onLogout} />;
+      case "dashboard":
+        return (
+          <CustDashboard
+            onNavigate={navigate}
+            orders={orders}
+            user={user}
+          />
+        );
+
+      case "place-order":
+        return <CustPlaceOrder onNavigate={navigate} onPreview={setChargeData} />;
+
+      case "charge-preview":
+        return (
+          <CustChargePreview
+            data={chargeData}
+            onNavigate={navigate}
+            onConfirm={handleConfirmOrder}
+          />
+        );
+
+      case "order-confirmation":
+        return (
+          <CustOrderConfirmation
+            orderId={confirmedOrderId ?? "LM-9001"}
+            total={confirmedTotal}
+            chargeData={chargeData}
+            onNavigate={navigate}
+          />
+        );
+
+      case "my-orders":
+        return (
+          <CustMyOrders
+            orders={orders}
+            onNavigate={navigate}
+            onSelectOrder={setSelectedOrderId}
+          />
+        );
+
+      case "track-order":
+        return (
+          <CustTrackOrder
+            orders={orders}
+            selectedOrderId={selectedOrderId}
+            onNavigate={navigate}
+            onSelectOrder={setSelectedOrderId}
+          />
+        );
+
+      case "failed-delivery":
+        return (
+          <CustFailedDelivery
+            orders={orders}
+            selectedOrderId={selectedOrderId}
+            onNavigate={navigate}
+          />
+        );
+
+      case "reschedule":
+        return (
+          <CustReschedule
+            orders={orders}
+            selectedOrderId={selectedOrderId}
+            onNavigate={navigate}
+            onReschedule={handleReschedule}
+          />
+        );
+
+      case "profile":
+        return <CustProfile onLogout={onLogout} user={user} />;
     }
   };
 
   return (
     <div className="flex h-screen w-screen overflow-hidden" style={{ background: "var(--background)" }}>
-      <CustomerSidebar active={screen} onNavigate={navigate} onLogout={onLogout} dark={dark} onToggleDark={onToggleDark} />
+      <CustomerSidebar
+  active={screen}
+  onNavigate={navigate}
+  onLogout={onLogout}
+  dark={dark}
+  onToggleDark={onToggleDark}
+  user={user}
+/>
       <main className="flex-1 overflow-hidden">{renderScreen()}</main>
     </div>
   );
+
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -4657,6 +4858,13 @@ function AgentApp({ onLogout, dark, onToggleDark }: { onLogout: () => void; dark
 
 export default function App() {
   const [role, setRole] = useState<Role | null>(null);
+  const [currentUser, setCurrentUser] = useState<{
+  id: number;
+  name: string;
+  email: string;
+  role: string;
+  phone?: string;
+} | null>(null);
   const [screen, setScreen] = useState<Screen>("overview");
   const [dark, setDark] = useState(false);
 
@@ -4668,12 +4876,54 @@ export default function App() {
     });
   };
 
-  const handleLogin = (r: Role) => setRole(r);
+  const handleLogin = async (
+  r: Role,
+  email: string,
+  password: string
+) => {
+  try {
+    const response = await fetch("http://localhost:8080/api/auth/login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        email,
+        password,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      alert(data.message || "Invalid email or password");
+      return;
+    }
+
+    if (data.role !== r) {
+      alert(`This account is registered as ${data.role}, not ${r}.`);
+      return;
+    }
+
+    setCurrentUser(data);
+setRole(data.role as Role);
+  } catch (error) {
+    console.error(error);
+    alert("Cannot connect to backend. Make sure Spring Boot is running.");
+  }
+};
   const handleLogout = () => setRole(null);
 
   if (!role) return <LoginScreen onLogin={handleLogin} />;
 
-  if (role === "customer") return <CustomerApp onLogout={handleLogout} dark={dark} onToggleDark={toggleDark} />;
+  if (role === "customer") return (
+  <CustomerApp
+    onLogout={handleLogout}
+    dark={dark}
+    onToggleDark={toggleDark}
+    user={currentUser!}
+  />
+);
 
   if (role === "agent") return <AgentApp onLogout={handleLogout} dark={dark} onToggleDark={toggleDark} />;
 
@@ -4702,3 +4952,4 @@ export default function App() {
     </div>
   );
 }
+
