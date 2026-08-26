@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -446,13 +446,32 @@ function Sidebar({
 // ─── Screen: Overview ────────────────────────────────────────────────────────
 
 function OverviewScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) {
+    const [dashboardOrders, setDashboardOrders] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetch("http://localhost:8080/api/orders")
+      .then((res) => res.json())
+      .then((data) => setDashboardOrders(data))
+      .catch((error) => console.error("Failed to load dashboard orders:", error));
+  }, []);
+
   const kpis = [
-    { label: "Total Orders Today", value: "124", delta: "+8 vs yesterday", color: "text-[var(--primary)]" },
-    { label: "On-Time Delivery", value: "91.2%", delta: "+1.4% vs yesterday", color: "text-emerald-500" },
-    { label: "Failed Deliveries", value: "7", delta: "-2 vs yesterday", color: "text-red-500" },
-    { label: "Active Agents", value: "18/23", delta: "5 offline", color: "text-sky-500" },
+    { label: "Total Orders Today", value: String(dashboardOrders.length), delta: "+8 vs yesterday", color: "text-[var(--primary)]" },
+    { label: "On-Time Delivery", value: dashboardOrders.length
+  ? `${Math.round(
+      (dashboardOrders.filter((o) => o.status === "Delivered").length /
+        dashboardOrders.length) * 100
+    )}%`
+  : "0%", delta: "+1.4% vs yesterday", color: "text-emerald-500" },
+    { label: "Failed Deliveries", value: String(dashboardOrders.filter((o) => o.status === "Failed").length), delta: "-2 vs yesterday", color: "text-red-500" },
+    { 
+  label: "Active Agents", 
+  value: `${initialAdminAgents.filter((a) => a.available).length}/${initialAdminAgents.length}`, 
+  delta: `${initialAdminAgents.filter((a) => !a.available).length} offline`, 
+  color: "text-sky-500" 
+},
     { label: "Avg. Delivery Time", value: "38 min", delta: "-3 min vs yesterday", color: "text-violet-500" },
-    { label: "Revenue Today", value: "₹1.84L", delta: "+12% vs yesterday", color: "text-amber-500" },
+    { label: "Revenue Today", value: `₹${dashboardOrders.reduce((sum, o) => sum + (parseFloat(String(o.value).replace(/[₹,]/g, "")) || 0), 0).toLocaleString("en-IN")}`, delta: "+12% vs yesterday", color: "text-amber-500" },
   ];
 
   return (
@@ -495,7 +514,10 @@ function OverviewScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) {
         <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 flex flex-col gap-3">
           <div className="text-[11px] font-mono font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Active Alerts</div>
           {[
-            { msg: "3 orders unassigned in South zone", level: "warn" },
+            { 
+  msg: `${dashboardOrders.filter((o) => !o.agent || o.agent === "Unassigned").length} orders currently unassigned`,
+  level: "warn"
+},
             { msg: "AG-03 — idle 45 min in East zone", level: "warn" },
             { msg: "LM-8804 — 3rd failed attempt", level: "error" },
             { msg: "Rate card RC-005 expires today", level: "info" },
@@ -542,13 +564,13 @@ function OverviewScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) {
             </tr>
           </thead>
           <tbody>
-            {orders.map((o, i) => (
-              <tr key={o.id} onClick={() => onNavigate("order-management")} className={`border-b border-[var(--border)] hover:bg-[var(--muted)] transition-colors cursor-pointer ${i % 2 === 0 ? "" : "bg-[var(--muted)]/40"}`}>
-                <td className="px-4 py-2.5 font-mono text-[var(--primary)] font-medium">{o.id}</td>
+            {dashboardOrders.map((o, i) => (
+              <tr key={o.orderNumber} onClick={() => onNavigate("order-management")} className={`border-b border-[var(--border)] hover:bg-[var(--muted)] transition-colors cursor-pointer ${i % 2 === 0 ? "" : "bg-[var(--muted)]/40"}`}>
+                <td className="px-4 py-2.5 font-mono text-[var(--primary)] font-medium">{o.orderNumber}</td>
                 <td className="px-4 py-2.5 text-[var(--foreground)]">{o.customer}</td>
-                <td className="px-4 py-2.5 text-[var(--muted-foreground)] max-w-[180px] truncate">{o.address}</td>
-                <td className="px-4 py-2.5 text-[var(--foreground)]">{o.zone}</td>
-                <td className="px-4 py-2.5 text-[var(--foreground)]">{o.agent}</td>
+                <td className="px-4 py-2.5 text-[var(--muted-foreground)] max-w-[180px] truncate">{o.dropAddress}</td>
+                <td className="px-4 py-2.5 text-[var(--foreground)]">{o.dropZone}</td>
+                <td className="px-4 py-2.5 text-[var(--foreground)]">{o.agent || "Unassigned"}</td>
                 <td className="px-4 py-2.5 font-mono text-[var(--foreground)]">{o.eta}</td>
                 <td className="px-4 py-2.5 font-mono text-[var(--foreground)]">{o.value}</td>
                 <td className="px-4 py-2.5">
@@ -577,6 +599,70 @@ function OrderCreateScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) 
 
   const update = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
+  const placeOrder = async () => {
+  try {
+    if (!form.customerName.trim()) {
+      alert("Please enter customer name.");
+      return;
+    }
+
+    if (!form.pickupAddress.trim()) {
+      alert("Please enter pickup address.");
+      return;
+    }
+
+    if (!form.deliveryAddress.trim()) {
+      alert("Please enter delivery address.");
+      return;
+    }
+
+    const orderNumber = `LM-${Date.now().toString().slice(-6)}`;
+
+    const response = await fetch("http://localhost:8080/api/orders", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        orderNumber,
+        customer: form.customerName,
+        pickupAddress: form.pickupAddress,
+        dropAddress: form.deliveryAddress,
+        pickupZone: "Central",
+        dropZone: form.zone,
+        orderType: "B2C",
+        paymentType: "Prepaid",
+        weight: 1,
+        agent: "Unassigned",
+        status: "Order Created",
+        value: "85",
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(
+        `Failed to create order: ${response.status} ${errorText}`
+      );
+    }
+
+    const savedOrder = await response.json();
+
+    console.log("Order saved successfully:", savedOrder);
+
+    alert(`Order ${savedOrder.orderNumber} created successfully!`);
+
+    onNavigate("order-management");
+  } catch (error) {
+    console.error("Failed to create order:", error);
+
+    alert(
+      "Failed to create order. Make sure Spring Boot is running on port 8080."
+    );
+  }
+};
+
+    
   return (
     <div className="flex flex-col h-full overflow-auto p-5">
       <div className="mb-6">
@@ -764,11 +850,11 @@ function OrderCreateScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) 
               </div>
             </div>
             <button
-              onClick={() => onNavigate("tracking")}
-              className="w-full py-2.5 bg-[var(--primary)] text-white text-[13px] font-semibold rounded hover:opacity-90 transition-opacity"
-            >
-              Place Order
-            </button>
+  onClick={placeOrder}
+  className="w-full py-2.5 bg-[var(--primary)] text-white text-[13px] font-semibold rounded hover:opacity-90 transition-opacity"
+>
+  Place Order
+</button>
           </div>
         )}
 
@@ -1518,6 +1604,26 @@ function AgentMobileScreen() {
   const myOrders = orders.filter((o) => o.agent === agent.name);
   const [current, setCurrent] = useState(0);
 
+    useEffect(() => {
+    const loadAgentOrders = async () => {
+      try {
+        const response = await fetch("http://localhost:8080/api/orders");
+
+        if (!response.ok) {
+          throw new Error("Failed to load orders");
+        }
+
+        const backendOrders = await response.json();
+
+        console.log("REAL BACKEND ORDERS:", backendOrders);
+      } catch (error) {
+        console.error("Failed to load agent orders:", error);
+      }
+    };
+
+    loadAgentOrders();
+  }, []);
+
   return (
     <div className="h-full overflow-auto bg-[var(--background)] flex items-center justify-center p-6">
       {/* Phone frame */}
@@ -1599,9 +1705,65 @@ function AgentMobileScreen() {
           </div>
 
           {/* Scan button */}
-          <button className="w-full py-3 bg-[var(--foreground)] text-[var(--background)] text-[13px] font-semibold rounded-xl flex items-center justify-center gap-2 hover:opacity-90 transition-opacity">
-            <span>📷</span> Scan & Confirm Delivery
-          </button>
+          <button
+  onClick={async () => {
+    const currentOrder = myOrders[current];
+
+    if (!currentOrder) {
+      alert("No current delivery found.");
+      return;
+    }
+
+    try {
+      const response = await fetch("http://localhost:8080/api/orders");
+      const backendOrders = await response.json();
+
+      const backendOrder = backendOrders.find(
+        (o: any) => o.orderNumber === currentOrder.id
+      );
+
+      if (!backendOrder) {
+        throw new Error("Order not found");
+      }
+
+      const updateResponse = await fetch(
+        `http://localhost:8080/api/orders/${backendOrder.id}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            orderNumber: backendOrder.orderNumber,
+            customer: backendOrder.customer,
+            pickupAddress: backendOrder.pickupAddress,
+            dropAddress: backendOrder.dropAddress,
+            pickupZone: backendOrder.pickupZone,
+            dropZone: backendOrder.dropZone,
+            orderType: backendOrder.orderType,
+            paymentType: backendOrder.paymentType,
+            weight: backendOrder.weight,
+            agent: backendOrder.agent,
+            status: "Delivered",
+            value: backendOrder.value,
+          }),
+        }
+      );
+
+      if (!updateResponse.ok) {
+        throw new Error("Failed to update order");
+      }
+
+      alert(`${currentOrder.id} marked as Delivered.`);
+    } catch (error) {
+      console.error(error);
+      alert("Failed to mark delivery. Make sure Spring Boot is running.");
+    }
+  }}
+  className="w-full py-3 bg-[var(--foreground)] text-[var(--background)] text-[13px] font-semibold rounded-xl flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
+>
+  <span>📷</span> Scan & Confirm Delivery
+</button>
         </div>
 
         {/* Bottom nav */}
@@ -1629,7 +1791,55 @@ type OrderModal =
   | null;
 
 function OrderManagementScreen() {
-  const [orderList, setOrderList] = useState<AdminOrder[]>(initialAdminOrders);
+  const [orderList, setOrderList] = useState<AdminOrder[]>([]);
+
+  useEffect(() => {
+  const loadOrders = async () => {
+    try {
+      const response = await fetch("http://localhost:8080/api/orders");
+
+      if (!response.ok) {
+        throw new Error(`Failed to load orders: ${response.status}`);
+      }
+
+      const backendOrders = await response.json();
+
+      const convertedOrders: AdminOrder[] = backendOrders.map((o: any) => ({
+        id: o.orderNumber,
+        customer: o.customer,
+        pickupAddress: o.pickupAddress || "—",
+        dropAddress: o.dropAddress || "—",
+        pickupZone: o.pickupZone || "—",
+        dropZone: o.dropZone || "—",
+        orderType: o.orderType === "B2B" ? "B2B" : "B2C",
+        paymentType: o.paymentType === "COD" ? "COD" : "Prepaid",
+        weight: Number(o.weight) || 0,
+        length: 0,
+        breadth: 0,
+        height: 0,
+        volWeight: 0,
+        billableWeight: Number(o.weight) || 0,
+        assignedAgent: o.agent || "Unassigned",
+        assignedAgentId: "",
+        status: o.status || "Pending",
+        value: o.value ? `₹${o.value}` : "₹0",
+        date: new Date().toLocaleDateString("en-GB", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        }),
+        timeline: [],
+      }));
+
+      setOrderList(convertedOrders);
+    } catch (error) {
+      console.error("Failed to load orders:", error);
+    }
+  };
+
+  loadOrders();
+}, []);
+
   const [modal, setModal] = useState<OrderModal>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -1659,29 +1869,194 @@ function OrderManagementScreen() {
     setModal({ type: "detail", order: o });
   };
 
-  const doAssign = (orderId: string) => {
-    const agent = initialAdminAgents.find((a) => a.id === assignAgent);
-    if (!agent) return;
-    setOrderList((prev) => prev.map((o) => o.id === orderId ? { ...o, assignedAgent: agent.name, assignedAgentId: agent.id } : o));
-    setAssignConfirmed(true);
-    const updated = orderList.find((o) => o.id === orderId)!;
-    setTimeout(() => setModal({ type: "detail", order: { ...updated, assignedAgent: agent.name, assignedAgentId: agent.id } }), 1000);
-  };
+  const doAssign = async (orderId: string) => {
+  const agent = initialAdminAgents.find((a) => a.id === assignAgent);
+  if (!agent) return;
 
-  const doOverride = (orderId: string) => {
-    const ts = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
-    setOrderList((prev) => prev.map((o) => {
-      if (o.id !== orderId) return o;
-      return {
-        ...o,
-        status: overrideStatus,
-        timeline: [...o.timeline, { label: overrideStatus, time: ts, detail: `Status manually overridden to "${overrideStatus}" by Admin.`, byAdmin: true }],
-      };
-    }));
+  try {
+    // Find the real database order using its order number
+    const ordersResponse = await fetch("http://localhost:8080/api/orders");
+
+    if (!ordersResponse.ok) {
+      throw new Error("Failed to load orders");
+    }
+
+    const backendOrders = await ordersResponse.json();
+
+    const backendOrder = backendOrders.find(
+      (o: any) => o.orderNumber === orderId
+    );
+
+    if (!backendOrder) {
+      throw new Error("Order not found in backend");
+    }
+
+    // Save agent assignment to PostgreSQL
+    const response = await fetch(
+      `http://localhost:8080/api/orders/${backendOrder.id}`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          orderNumber: backendOrder.orderNumber,
+          customer: backendOrder.customer,
+          pickupAddress: backendOrder.pickupAddress,
+          dropAddress: backendOrder.dropAddress,
+          pickupZone: backendOrder.pickupZone,
+          dropZone: backendOrder.dropZone,
+          orderType: backendOrder.orderType,
+          paymentType: backendOrder.paymentType,
+          weight: backendOrder.weight,
+          agent: agent.name,
+          status: backendOrder.status,
+          value: backendOrder.value,
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Failed to assign agent: ${errorText}`);
+    }
+
+    // Update the screen
+    setOrderList((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              assignedAgent: agent.name,
+              assignedAgentId: agent.id,
+            }
+          : o
+      )
+    );
+
+    setAssignConfirmed(true);
+
+    const updated = orderList.find((o) => o.id === orderId);
+
+    if (updated) {
+      setTimeout(
+        () =>
+          setModal({
+            type: "detail",
+            order: {
+              ...updated,
+              assignedAgent: agent.name,
+              assignedAgentId: agent.id,
+            },
+          }),
+        1000
+      );
+    }
+  } catch (error) {
+    console.error("Failed to assign agent:", error);
+    alert("Failed to assign agent. Make sure Spring Boot is running.");
+  }
+};
+
+const doOverride = async (orderId: string) => {
+  if (!overrideStatus) return;
+
+  try {
+    // Find the real database order using its order number
+    const ordersResponse = await fetch("http://localhost:8080/api/orders");
+
+    if (!ordersResponse.ok) {
+      throw new Error("Failed to load orders");
+    }
+
+    const backendOrders = await ordersResponse.json();
+
+    const backendOrder = backendOrders.find(
+      (o: any) => o.orderNumber === orderId
+    );
+
+    if (!backendOrder) {
+      throw new Error("Order not found in backend");
+    }
+
+    // Save status change to PostgreSQL
+    const response = await fetch(
+      `http://localhost:8080/api/orders/${backendOrder.id}`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          orderNumber: backendOrder.orderNumber,
+          customer: backendOrder.customer,
+          pickupAddress: backendOrder.pickupAddress,
+          dropAddress: backendOrder.dropAddress,
+          pickupZone: backendOrder.pickupZone,
+          dropZone: backendOrder.dropZone,
+          orderType: backendOrder.orderType,
+          paymentType: backendOrder.paymentType,
+          weight: backendOrder.weight,
+          agent: backendOrder.agent,
+          status: overrideStatus,
+          value: backendOrder.value,
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Failed to update status: ${errorText}`);
+    }
+
+    const ts = new Date().toLocaleTimeString("en-IN", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+    // Update the screen
+    setOrderList((prev) =>
+      prev.map((o) => {
+        if (o.id !== orderId) return o;
+
+        return {
+          ...o,
+          status: overrideStatus,
+          timeline: [
+            ...o.timeline,
+            {
+              label: overrideStatus,
+              time: ts,
+              detail: `Status manually overridden to "${overrideStatus}" by Admin.`,
+              byAdmin: true,
+            },
+          ],
+        };
+      })
+    );
+
     setOverrideDone(true);
-    const updated = orderList.find((o) => o.id === orderId)!;
-    setTimeout(() => setModal({ type: "detail", order: { ...updated, status: overrideStatus } }), 1200);
-  };
+
+    const updated = orderList.find((o) => o.id === orderId);
+
+    if (updated) {
+      setTimeout(
+        () =>
+          setModal({
+            type: "detail",
+            order: {
+              ...updated,
+              status: overrideStatus,
+            },
+          }),
+        1200
+      );
+    }
+  } catch (error) {
+    console.error("Failed to update status:", error);
+    alert("Failed to update status. Make sure Spring Boot is running.");
+  }
+};
 
   const inputCls = "px-3 py-1.5 text-[12px] rounded border border-[var(--border)] bg-[var(--muted)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--ring)]";
 
@@ -1845,11 +2220,49 @@ function OrderManagementScreen() {
                           </div>
                         ))}
                       </div>
+                                        </div>
+
+                    {/* Delete Order */}
+                    <div className="pt-2 border-t border-[var(--border)]">
+                      <button
+                        onClick={async () => {
+                          if (!window.confirm(`Delete order ${o.id}?`)) return;
+
+                          try {
+                            const response = await fetch(
+                              `http://localhost:8080/api/orders/number/${encodeURIComponent(o.id)}`,
+                              {
+                                method: "DELETE",
+                              }
+                            );
+
+                            if (!response.ok) {
+                              throw new Error("Failed to delete order");
+                            }
+
+                            setOrderList((prev) =>
+                              prev.filter((order) => order.id !== o.id)
+                            );
+
+                            setModal(null);
+                          } catch (error) {
+                            console.error("Failed to delete order:", error);
+                            alert(
+                              "Failed to delete order. Make sure Spring Boot is running."
+                            );
+                          }
+                        }}
+                        className="w-full px-3 py-2.5 text-[12px] font-semibold text-red-500 border border-red-500/30 rounded-lg hover:bg-red-500/10 transition-colors"
+                      >
+                        Delete Order
+                      </button>
                     </div>
                   </div>
                 </>
               );
             })()}
+
+            {/* ── Assign Agent modal ── */}
 
             {/* ── Assign Agent modal ── */}
             {modal.type === "assign" && (() => {
@@ -2958,11 +3371,49 @@ function CustChargePreview({
     </div>
   );
 
-  const handleConfirm = () => {
-    const id = `LM-${9000 + Math.floor(Math.random() * 200)}`;
-    onConfirm(id, data.total);
+  const handleConfirm = async () => {
+  try {
+    const orderNumber = `LM-${9000 + Math.floor(Math.random() * 200)}`;
+
+    const response = await fetch("http://localhost:8080/api/orders", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        orderNumber,
+        customer: "Test Customer",
+        pickupAddress: data.form.pickupAddress,
+        dropAddress: data.form.dropAddress,
+        pickupZone: data.pickupZone,
+        dropZone: data.dropZone,
+        orderType: data.form.orderType,
+        paymentType: data.form.paymentType,
+        weight: data.billableWeight,
+        agent: "Unassigned",
+        status: "Order Created",
+        value: String(data.total),
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error("Order creation failed:", errorText);
+      alert("Failed to create order. Please try again.");
+      return;
+    }
+
+    const savedOrder = await response.json();
+
+    console.log("Order saved successfully:", savedOrder);
+
+    onConfirm(savedOrder.orderNumber, data.total);
     onNavigate("order-confirmation");
-  };
+  } catch (error) {
+    console.error("Cannot connect to backend:", error);
+    alert("Cannot connect to backend. Make sure Spring Boot is running.");
+  }
+};
 
   const rows = [
     { label: "Pickup Zone", value: data.pickupZone, mono: false },
@@ -4258,20 +4709,92 @@ function AgentOrderDetails({
     setTimeout(() => setModal(null), 2000);
   };
 
-  const confirmDelivery = (o: AgentOrder) => {
-    const time = ts();
-    const updated = orders.map((x) =>
-      x.id !== o.id ? x : {
-        ...x,
-        status: "Delivered",
-        eta: "Delivered",
-        timeline: [...x.timeline, { label: "Delivered", time, detail: `Delivered successfully. ${o.paymentType === "COD" ? `COD ₹${o.codAmount} collected.` : "Prepaid order."}` }],
+  const confirmDelivery = async (o: AgentOrder) => {
+  try {
+    // Find the real order in PostgreSQL
+    const ordersResponse = await fetch("http://localhost:8080/api/orders");
+
+    if (!ordersResponse.ok) {
+      throw new Error("Failed to load orders");
+    }
+
+    const backendOrders = await ordersResponse.json();
+
+    const backendOrder = backendOrders.find(
+      (order: any) => order.orderNumber === o.id
+    );
+
+    if (!backendOrder) {
+      throw new Error("Order not found in database");
+    }
+
+    // Update status in PostgreSQL
+    const response = await fetch(
+      `http://localhost:8080/api/orders/${backendOrder.id}`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          orderNumber: backendOrder.orderNumber,
+          customer: backendOrder.customer,
+          pickupAddress: backendOrder.pickupAddress,
+          dropAddress: backendOrder.dropAddress,
+          pickupZone: backendOrder.pickupZone,
+          dropZone: backendOrder.dropZone,
+          orderType: backendOrder.orderType,
+          paymentType: backendOrder.paymentType,
+          weight: backendOrder.weight,
+          agent: backendOrder.agent,
+          status: "Delivered",
+          value: backendOrder.value,
+        }),
       }
     );
+
+    if (!response.ok) {
+      throw new Error("Failed to update order");
+    }
+
+    // Update the Agent screen
+    const time = ts();
+
+    const updated = orders.map((x) =>
+      x.id !== o.id
+        ? x
+        : {
+            ...x,
+            status: "Delivered",
+            eta: "Delivered",
+            timeline: [
+              ...x.timeline,
+              {
+                label: "Delivered",
+                time,
+                detail: `Delivered successfully. ${
+                  o.paymentType === "COD"
+                    ? `COD ₹${o.codAmount} collected.`
+                    : "Prepaid order."
+                }`,
+              },
+            ],
+          }
+    );
+
     onUpdateOrders(updated);
-    setModal({ type: "success", msg: `Order ${o.id} delivered successfully!` });
+
+    setModal({
+      type: "success",
+      msg: `Order ${o.id} delivered successfully!`,
+    });
+
     setTimeout(() => setModal(null), 2500);
-  };
+  } catch (error) {
+    console.error("Failed to mark order as delivered:", error);
+    alert("Failed to mark order as delivered. Make sure Spring Boot is running.");
+  }
+};
 
   const submitFailed = (o: AgentOrder) => {
     if (!failReason) return;
@@ -4821,9 +5344,47 @@ function AgentProfile({
 
 function AgentApp({ onLogout, dark, onToggleDark }: { onLogout: () => void; dark: boolean; onToggleDark: () => void }) {
   const [screen, setScreen] = useState<AgentScreen>("dashboard");
-  const [orders, setOrders] = useState<AgentOrder[]>(initialAgentOrders);
+  const [orders, setOrders] = useState<AgentOrder[]>([]);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [available, setAvailable] = useState(true);
+
+  useEffect(() => {
+  fetch("http://localhost:8080/api/orders")
+    .then((res) => res.json())
+    .then((data) => {
+      const mappedOrders: AgentOrder[] = data.map((o: any) => ({
+        id: o.orderNumber,
+        customer: o.customer,
+        customerPhone: "",
+        customerEmail: "",
+        pickupAddress: o.pickupAddress ?? "",
+        pickupPincode: "",
+        pickupZone: o.pickupZone ?? "",
+        dropAddress: o.dropAddress ?? "",
+        dropPincode: "",
+        dropZone: o.dropZone ?? "",
+        orderType: o.orderType ?? "B2C",
+        paymentType: o.paymentType ?? "Prepaid",
+        codAmount: 0,
+        weight: o.weight ?? 0,
+        length: 0,
+        breadth: 0,
+        height: 0,
+        volWeight: 0,
+        billableWeight: o.weight ?? 0,
+        status: o.status ?? "Order Created",
+        eta: "—",
+        date: "26 Aug 2026",
+        attempts: 0,
+        timeline: [],
+      }));
+
+      setOrders(mappedOrders);
+    })
+    .catch((error) => {
+      console.error("Failed to load orders:", error);
+    });
+}, []);
 
   const navigate = (s: AgentScreen) => setScreen(s);
 

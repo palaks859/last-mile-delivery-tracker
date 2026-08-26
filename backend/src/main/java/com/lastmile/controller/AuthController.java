@@ -9,9 +9,10 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
-@CrossOrigin(origins = {
+@CrossOrigin(originPatterns = {
     "http://localhost:8443",
-    "http://172.25.220.113:8443"
+    "http://172.25.229.223:8443",
+    "http://172.25.218.9:8443"
 })
 public class AuthController {
 
